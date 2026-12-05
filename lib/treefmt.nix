@@ -16,8 +16,14 @@
     # Shell script linter (targets *.sh, *.bash)
     shellcheck.enable = lib.mkDefault true;
 
-    # Shell script formatter (targets *.sh, *.bash)
-    shfmt.enable = lib.mkDefault true;
+    # Shell script formatter (targets *.sh, *.bash). treefmt-nix changed its shfmt
+    # defaults to tab indentation without -s, so the repo's 2-space shell style
+    # must be stated explicitly rather than inherited.
+    shfmt = {
+      enable = lib.mkDefault true;
+      indent_size = lib.mkDefault 2;
+      simplify = lib.mkDefault true;
+    };
 
     # Way faster version of prettier. Not all file types are yet supported.
     # If enabled, the extensions handled by biome are disabled in prettier automatically.
