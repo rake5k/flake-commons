@@ -1,0 +1,105 @@
+---
+name: "Dependabot - gate and merge"
+
+on:  # yamllint disable-line rule:truthy
+  workflow_call:
+    inputs:
+      gate-map:
+        description: "Gate depth per input, one 'name=eval' or 'name=check' line each.
+          Unlisted inputs default to check."
+        required: true
+        type: "string"
+      eval-targets:
+        description: "Flake targets for 'nix build --dry-run', space separated. Used when the
+          gate depth is eval."
+        required: false
+        type: "string"
+        default: ""
+      merge-method:
+        description: "gh pr merge strategy: rebase, squash or merge"
+        required: false
+        type: "string"
+        default: "rebase"
+
+permissions:
+  contents: "read"
+  pull-requests: "write"
+
+jobs:
+  gate:
+    runs-on: "ubuntu-latest"
+
+    steps:
+      - name: "Checkout"
+        uses: "actions/checkout@v7"
+
+      - name: "Install Nix"
+        uses: "DeterminateSystems/nix-installer-action@v22"
+
+      - name: "Dependabot metadata"
+        id: "metadata"
+        if: "${{ github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' }}"
+        uses: "dependabot/fetch-metadata@v3"
+
+      - name: "Pick the gate depth"
+        id: "gate"
+        env:
+          EVENT: "${{ github.event_name }}"
+          GATE_MAP: "${{ inputs.gate-map }}"
+          DEPENDENCIES: "${{ steps.metadata.outputs.dependency-names }}"
+        run: |
+          set -euo pipefail
+          # A push to the base branch re-runs the deepest gate: two green pull
+          # requests can still break each other.
+          depth="eval"
+          if [ "${EVENT}" = "pull_request" ]; then
+            depth="check"
+            for dep in $(tr ',' ' ' <<<"${DEPENDENCIES}"); do
+              if grep -Fxq "${dep}=eval" <<<"${GATE_MAP}"; then
+                depth="eval"
+              fi
+            done
+          fi
+          echo "depth=${depth}" >>"${GITHUB_OUTPUT}"
+          echo "gate depth: ${depth}"
+
+      - name: "nix flake check"
+        run: "nix flake check"
+
+      - name: "Evaluate the flake outputs"
+        if: "${{ steps.gate.outputs.depth == 'eval' }}"
+        env:
+          TARGETS: "${{ inputs.eval-targets }}"
+        run: |
+          set -euo pipefail
+          if [ -z "${TARGETS}" ]; then
+            echo "::error::gate depth is eval but eval-targets is empty"
+            exit 1
+          fi
+          # Evaluates each configuration's dependency graph and resolves its .drv
+          # closure without building anything.
+          read -ra targets <<<"${TARGETS}"
+          nix build --dry-run "${targets[@]}"
+
+      - name: "Approve the pull request"
+        if: "${{ github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' }}"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          PR_URL: "${{ github.event.pull_request.html_url }}"
+        run: |
+          set -euo pipefail
+          reviews="$(gh pr view "${PR_URL}" --json reviews \
+            --jq '[.reviews[].author.login] | join(" ")')"
+          if ! grep -q "github-actions" <<<"${reviews}"; then
+            gh pr review --approve --body "Gate passed" "${PR_URL}"
+          fi
+
+      - name: "Merge the pull request"
+        if: "${{ github.event_name == 'pull_request' && github.actor == 'dependabot[bot]' }}"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          PR_URL: "${{ github.event.pull_request.html_url }}"
+          MERGE_METHOD: "${{ inputs.merge-method }}"
+        run: |
+          set -euo pipefail
+          gh pr merge "--${MERGE_METHOD}" "${PR_URL}"

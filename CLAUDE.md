@@ -9,10 +9,10 @@ repository.
   over the whole tree) and `lib-tests` (`tests/lib-flake.nix`).
 - **Run a single check**: `nix build .#checks.<system>.<name>`, for example
   `nix build .#checks.x86_64-linux.lib-tests`. There is no flag to select a check by name.
-- **Format**: `nix fmt` – Runs treefmt. `lib/treefmt.nix` enables `nixfmt`, `deadnix`,
-  `statix`, `shellcheck`, `shfmt`, and `prettier`; `biome` and `yamllint` are configured there but
-  left disabled. shfmt is pinned to `indent_size = 2` with `simplify`: treefmt-nix's own defaults
-  are tabs without `-s`, so the shell style has to be restated on every input bump.
+- **Format**: `nix fmt` – Runs treefmt. `lib/treefmt.nix` enables `nixfmt`, `deadnix`, `statix`,
+  `shellcheck`, `shfmt`, and `prettier`; `biome` and `yamllint` are configured there but left
+  disabled. shfmt is pinned to `indent_size = 2` with `simplify`: treefmt-nix's own defaults are
+  tabs without `-s`, so the shell style has to be restated on every input bump.
 - **Launch dev shell**: `nix develop` – Starts a development shell with `figlet`, `lolcat`, the
   treefmt wrapper, and every formatter treefmt is configured to run. Entering it installs a
   `.git/hooks/pre-commit` that formats staged files.
@@ -20,6 +20,13 @@ repository.
   listed.
 
 The flake exposes no `packages` output, so a bare `nix build` fails.
+
+## CI
+
+Dependabot opens daily pull requests for the flake inputs and weekly ones for the Actions pins.
+`.github/workflows/dependabot.yml` gates them with `nix flake check` and merges the green ones.
+`dependabot-auto-merge.yml` next to it is the reusable workflow, also called by the nixcfg flakes
+with an extra `nix build --dry-run` evaluation gate for their configurations.
 
 ## High‑Level Architecture
 
