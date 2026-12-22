@@ -105,4 +105,11 @@ jobs:
           MERGE_METHOD: "${{ inputs.merge-method }}"
         run: |
           set -euo pipefail
-          gh pr merge "--${MERGE_METHOD}" "${PR_URL}"
+          # Only GitHub's own auto-merge may merge into a protected branch: a merge
+          # performed by the Actions integration fails mergePullRequest with
+          # "Resource not accessible by integration". Auto-merge has to be enabled in
+          # the repository settings and allowed in the branch's ruleset.
+          queued="$(gh pr view "${PR_URL}" --json autoMergeRequest --jq '.autoMergeRequest | length')"
+          if [ "${queued}" = "0" ]; then
+            gh pr merge --auto "--${MERGE_METHOD}" "${PR_URL}"
+          fi

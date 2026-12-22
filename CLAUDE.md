@@ -24,7 +24,9 @@ The flake exposes no `packages` output, so a bare `nix build` fails.
 ## CI
 
 Dependabot opens daily pull requests for the flake inputs and weekly ones for the Actions pins.
-`.github/workflows/dependabot.yml` gates them with `nix flake check` and merges the green ones.
+`.github/workflows/dependabot.yml` gates them with `nix flake check` and queues the green ones for
+auto-merge. The Actions integration cannot merge into a protected branch itself, so auto-merge has
+to be enabled in the repository settings and allowed in the `main` ruleset.
 `dependabot-auto-merge.yml` next to it is the reusable workflow, also called by the nixcfg flakes
 with an extra `nix build --dry-run` evaluation gate for their configurations.
 
