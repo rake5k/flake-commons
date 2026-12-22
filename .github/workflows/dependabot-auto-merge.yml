@@ -46,19 +46,26 @@ jobs:
         env:
           EVENT: "${{ github.event_name }}"
           GATE_MAP: "${{ inputs.gate-map }}"
+          EVAL_TARGETS: "${{ inputs.eval-targets }}"
           DEPENDENCIES: "${{ steps.metadata.outputs.dependency-names }}"
         run: |
           set -euo pipefail
-          # A push to the base branch re-runs the deepest gate: two green pull
+          # A push to the base branch always takes the deepest gate: two green pull
           # requests can still break each other.
-          depth="eval"
-          if [ "${EVENT}" = "pull_request" ]; then
-            depth="check"
+          depth="check"
+          if [ "${EVENT}" = "push" ]; then
+            depth="eval"
+          else
             for dep in $(tr ',' ' ' <<<"${DEPENDENCIES}"); do
               if grep -Fxq "${dep}=eval" <<<"${GATE_MAP}"; then
                 depth="eval"
               fi
             done
+          fi
+          # Without eval-targets the flake has nothing to evaluate: its checks
+          # already build against nixpkgs and are the whole signal.
+          if [ -z "${EVAL_TARGETS}" ]; then
+            depth="check"
           fi
           echo "depth=${depth}" >>"${GITHUB_OUTPUT}"
           echo "gate depth: ${depth}"
@@ -72,10 +79,6 @@ jobs:
           TARGETS: "${{ inputs.eval-targets }}"
         run: |
           set -euo pipefail
-          if [ -z "${TARGETS}" ]; then
-            echo "::error::gate depth is eval but eval-targets is empty"
-            exit 1
-          fi
           # Evaluates each configuration's dependency graph and resolves its .drv
           # closure without building anything.
           read -ra targets <<<"${TARGETS}"
